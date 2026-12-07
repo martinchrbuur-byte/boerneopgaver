@@ -9,3 +9,9 @@ export const SCREENSAVER_SCENES = [
   'dragon-boat',
   'space-rescue'
 ];
+
+export const TOY_DAY_SCENE = 'toy-day';
+
+export function isFirstMondayOfMonth(date = new Date()) {
+  return date.getDay() === 1 && date.getDate() <= 7;
+}

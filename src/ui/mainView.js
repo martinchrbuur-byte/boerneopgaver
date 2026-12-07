@@ -324,6 +324,10 @@ export function createMainView(rootElement) {
         hidden
       >
         <div class="screensaver-scene" aria-hidden="true">
+        <div class="scene-art scene-toy-day">
+          <div class="toy-day-title">LEGETØJSDAG!!</div>
+          <div class="toy-day-heroes"><span class="toy-day-hero" style="--i:0">🦸</span><span class="toy-day-hero" style="--i:1">🦸‍♀️</span><span class="toy-day-hero" style="--i:2">🦹</span><span class="toy-day-hero" style="--i:3">🧙</span><span class="toy-day-hero" style="--i:4">🥷</span><span class="toy-day-hero" style="--i:5">🦄</span><span class="toy-day-hero" style="--i:6">🐉</span><span class="toy-day-hero" style="--i:7">🤖</span><span class="toy-day-hero" style="--i:8">🚀</span><span class="toy-day-hero" style="--i:9">🦖</span></div>
+        </div>
         <div class="scene-art scene-tiny-heroes-adventure">
           <canvas
             id="tiny-heroes-adventure-canvas"

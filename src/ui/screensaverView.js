@@ -1,4 +1,4 @@
-import { SCREENSAVER_SCENES } from '../shared/screensaverScenes.js';
+import { SCREENSAVER_SCENES, TOY_DAY_SCENE } from '../shared/screensaverScenes.js';
 import { KID_HEROES_COMIC_SCENE, createKidHeroesComicRenderer } from '../shared/kidHeroesComic.js';
 import { EIGHT_BIT_HERO_QUEST_SCENE, createEightBitHeroQuestRenderer } from '../shared/eightBitHeroQuest.js';
 import { TINY_HEROES_SCENE, createTinyHeroesAdventureRenderer } from '../shared/tinyHeroesAdventure.js';
@@ -49,7 +49,7 @@ export function createScreensaverView(overlay, {
   }
 
   function show(scene = SCREENSAVER_SCENES[0]) {
-    const nextScene = SCREENSAVER_SCENES.includes(scene) ? scene : SCREENSAVER_SCENES[0];
+    const nextScene = (scene === TOY_DAY_SCENE || SCREENSAVER_SCENES.includes(scene)) ? scene : SCREENSAVER_SCENES[0];
     stopComic();
     stopQuest();
     stopTinyHeroes();

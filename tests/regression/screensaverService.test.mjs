@@ -54,6 +54,7 @@ test('screensaver waits exactly one minute before activating', () => {
   const scheduler = createFakeScheduler();
   const activations = [];
   const service = createScreensaverService({
+    now: () => new Date(2026, 11, 14),
     onActivate: scene => activations.push(scene),
     setTimeoutFn: scheduler.setTimeout,
     clearTimeoutFn: scheduler.clearTimeout
@@ -75,6 +76,7 @@ test('active screensaver rotates scenes in registry order every 90 seconds', () 
   const activations = [];
   const scenes = ['hero-patrol', 'treasure-hunt'];
   const service = createScreensaverService({
+    now: () => new Date(2026, 11, 14),
     scenes,
     onActivate: scene => activations.push(scene),
     setTimeoutFn: scheduler.setTimeout,
@@ -98,6 +100,7 @@ test('activity resets the timer and dismisses an active screensaver', () => {
   const scheduler = createFakeScheduler();
   const events = [];
   const service = createScreensaverService({
+    now: () => new Date(2026, 11, 14),
     onActivate: scene => events.push(`activate:${scene}`),
     onDismiss: () => events.push('dismiss'),
     pickScene: () => 'hero-patrol',
@@ -121,6 +124,7 @@ test('disabling or disposing clears timers and hides the screensaver', () => {
   const scheduler = createFakeScheduler();
   let dismissCount = 0;
   const service = createScreensaverService({
+    now: () => new Date(2026, 11, 14),
     onDismiss: () => dismissCount++,
     pickScene: () => 'treasure-hunt',
     setTimeoutFn: scheduler.setTimeout,
@@ -142,4 +146,20 @@ test('disabling or disposing clears timers and hides the screensaver', () => {
   assert.equal(scheduler.pendingCount(), 0);
   assert.equal(service.isEnabled(), false);
   assert.equal(service.isActive(), false);
+});
+
+test('first Monday of the month always shows the toy day scene', () => {
+  const shown = [];
+  const mk = date => createScreensaverService({
+    now: () => date,
+    onActivate: scene => shown.push(scene),
+    setTimeoutFn: () => 1,
+    clearTimeoutFn: () => {}
+  });
+  const first = mk(new Date(2026, 11, 7));
+  first.setEnabled(true); first.activate();
+  const second = mk(new Date(2026, 11, 14));
+  second.setEnabled(true); second.activate();
+  assert.equal(shown[0], 'toy-day');
+  assert.notEqual(shown[1], 'toy-day');
 });
