@@ -1,4 +1,4 @@
-import { SCREENSAVER_SCENES } from '../shared/screensaverScenes.js';
+import { SCREENSAVER_SCENES, TOY_DAY_SCENE, isFirstMondayOfMonth } from '../shared/screensaverScenes.js';
 
 export const SCREENSAVER_TIMEOUT_MS = 60_000;
 export const SCREENSAVER_ROTATION_MS = 90_000;
@@ -12,7 +12,8 @@ export function createScreensaverService({
   onDismiss = () => {},
   setTimeoutFn = globalThis.setTimeout,
   clearTimeoutFn = globalThis.clearTimeout,
-  pickScene = null
+  pickScene = null,
+  now = () => new Date()
 } = {}) {
   if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
     throw new Error('Screensaver timeout must be a non-negative number.');
@@ -30,6 +31,7 @@ export function createScreensaverService({
   let nextSceneIndex = 0;
 
   function chooseScene() {
+    if (isFirstMondayOfMonth(now())) return TOY_DAY_SCENE;
     if (typeof pickScene === 'function') return pickScene(availableScenes);
     const scene = availableScenes[nextSceneIndex] ?? availableScenes[0];
     nextSceneIndex = (nextSceneIndex + 1) % availableScenes.length;

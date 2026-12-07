@@ -4915,3 +4915,56 @@ label[for] {
 @keyframes fx-star-fall{0%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(calc(var(--y) + 120px)) rotate(0)}}
 @keyframes fx-label{0%{opacity:0;transform:translateX(-50%) translateY(20px)}30%{opacity:1;transform:translateX(-50%) translateY(0)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-20px)}}
 @media (prefers-reduced-motion: reduce){.tick-hero-fx{display:none}}
+
+/* ─── Legetøjsdag (første mandag i måneden) ─────────────────── */
+.scene-toy-day {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  background: linear-gradient(135deg, #ff5ea8, #ffd84d 45%, #4dd2ff);
+  overflow: hidden;
+}
+
+.screensaver-overlay[data-scene='toy-day'] .scene-toy-day {
+  display: flex;
+}
+
+.screensaver-overlay[data-scene='toy-day'] .screensaver-pixel-message {
+  display: none;
+}
+
+.toy-day-title {
+  font-size: clamp(2rem, 11vw, 6rem);
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 4px 0 #c2185b, 0 0 24px rgba(0, 0, 0, 0.35);
+  animation: toyDayPulse 1s ease-in-out infinite;
+}
+
+.toy-day-heroes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  font-size: clamp(2rem, 8vw, 4rem);
+}
+
+.toy-day-hero {
+  display: inline-block;
+  animation: toyDayBounce 0.9s ease-in-out infinite;
+  animation-delay: calc(var(--i) * -0.12s);
+}
+
+@keyframes toyDayPulse {
+  50% { transform: scale(1.1) rotate(-2deg); }
+}
+
+@keyframes toyDayBounce {
+  0%, 100% { transform: translateY(0) rotate(-10deg); }
+  50% { transform: translateY(-1.2rem) rotate(10deg) scale(1.15); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toy-day-title, .toy-day-hero { animation: none; }
+}
