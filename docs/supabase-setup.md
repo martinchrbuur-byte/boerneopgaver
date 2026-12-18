@@ -1,5 +1,15 @@
 # Supabase Database Setup
 
+For the current Opgavehelte redesign, apply
+[`supabase/migrations/20261218000000_opgavehelte_v2.sql`](../supabase/migrations/20261218000000_opgavehelte_v2.sql),
+then [`supabase/migrations/20261218000001_legacy_owner_policies.sql`](../supabase/migrations/20261218000001_legacy_owner_policies.sql).
+The first creates an isolated, account-protected snapshot table. The second
+replaces the identified unrestricted public policies on three legacy tables
+with authenticated owner policies; it preserves all tables and rows. The family
+login is shared, but legacy data is not imported.
+If the migration is not applied, the app continues locally and reports the sync
+failure in the parent area.
+
 This file contains the SQL migrations to set up the database for the chore tracker app in Supabase.
 
 ## Steps to Set Up:
@@ -57,31 +67,31 @@ ALTER TABLE ui_state ENABLE ROW LEVEL SECURITY;
 -- Auth-based policies (one family account per user_id)
 -- user_id is stored as text, so compare with auth.uid()::text
 CREATE POLICY "Users can read own chores" ON chores
-  FOR SELECT USING (auth.uid()::text = user_id);
+  FOR SELECT TO authenticated USING (auth.uid()::text = user_id);
 CREATE POLICY "Users can insert own chores" ON chores
-  FOR INSERT WITH CHECK (auth.uid()::text = user_id);
+  FOR INSERT TO authenticated WITH CHECK (auth.uid()::text = user_id);
 CREATE POLICY "Users can update own chores" ON chores
-  FOR UPDATE USING (auth.uid()::text = user_id) WITH CHECK (auth.uid()::text = user_id);
+  FOR UPDATE TO authenticated USING (auth.uid()::text = user_id) WITH CHECK (auth.uid()::text = user_id);
 CREATE POLICY "Users can delete own chores" ON chores
-  FOR DELETE USING (auth.uid()::text = user_id);
+  FOR DELETE TO authenticated USING (auth.uid()::text = user_id);
 
 CREATE POLICY "Users can read own records" ON records
-  FOR SELECT USING (auth.uid()::text = user_id);
+  FOR SELECT TO authenticated USING (auth.uid()::text = user_id);
 CREATE POLICY "Users can insert own records" ON records
-  FOR INSERT WITH CHECK (auth.uid()::text = user_id);
+  FOR INSERT TO authenticated WITH CHECK (auth.uid()::text = user_id);
 CREATE POLICY "Users can update own records" ON records
-  FOR UPDATE USING (auth.uid()::text = user_id) WITH CHECK (auth.uid()::text = user_id);
+  FOR UPDATE TO authenticated USING (auth.uid()::text = user_id) WITH CHECK (auth.uid()::text = user_id);
 CREATE POLICY "Users can delete own records" ON records
-  FOR DELETE USING (auth.uid()::text = user_id);
+  FOR DELETE TO authenticated USING (auth.uid()::text = user_id);
 
 CREATE POLICY "Users can read own ui_state" ON ui_state
-  FOR SELECT USING (auth.uid()::text = user_id);
+  FOR SELECT TO authenticated USING (auth.uid()::text = user_id);
 CREATE POLICY "Users can insert own ui_state" ON ui_state
-  FOR INSERT WITH CHECK (auth.uid()::text = user_id);
+  FOR INSERT TO authenticated WITH CHECK (auth.uid()::text = user_id);
 CREATE POLICY "Users can update own ui_state" ON ui_state
-  FOR UPDATE USING (auth.uid()::text = user_id) WITH CHECK (auth.uid()::text = user_id);
+  FOR UPDATE TO authenticated USING (auth.uid()::text = user_id) WITH CHECK (auth.uid()::text = user_id);
 CREATE POLICY "Users can delete own ui_state" ON ui_state
-  FOR DELETE USING (auth.uid()::text = user_id);
+  FOR DELETE TO authenticated USING (auth.uid()::text = user_id);
 ```
 
 If you keep `SUPABASE_ACCESS_TOKEN` in `.env` locally, load it into the active PowerShell session with:

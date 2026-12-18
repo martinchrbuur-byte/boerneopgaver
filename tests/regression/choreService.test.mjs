@@ -30,6 +30,46 @@ function buildService() {
   return { choreService, storageService };
 }
 
+test('new periods allow completion again and cannot undo another child’s completion', () => {
+  const { choreService } = buildService();
+  const id = choreService.addChore('Dæk bord', { actorRole: 'parent' }).state.chores[0].id;
+  assert.equal(choreService.completeChore(id, { actorRole: 'Andrea', periodId: 'one', nowIso: '2026-01-01T10:00:00.000Z' }).ok, true);
+  assert.equal(choreService.completeChore(id, { actorRole: 'Hans Jørgen', periodId: 'two', nowIso: '2026-01-08T10:00:00.000Z' }).ok, true);
+  assert.equal(choreService.undoChore(id, { actorRole: 'Andrea', periodId: 'two', nowIso: '2026-01-08T11:00:00.000Z' }).ok, false);
+  assert.equal(choreService.undoChore(id, { actorRole: 'Hans Jørgen', periodId: 'two', nowIso: '2026-01-08T11:00:00.000Z' }).ok, true);
+});
+
+test('unlimited chores can be completed repeatedly in one period', () => {
+  const { choreService } = buildService();
+  const id = choreService.addChore('Hjælp', { actorRole: 'parent', maxPerPeriod: 0 }).state.chores[0].id;
+  assert.equal(choreService.completeChore(id, { actorRole: 'Andrea', periodId: 'one', nowIso: '2026-01-01T10:00:00.000Z' }).ok, true);
+  assert.equal(choreService.completeChore(id, { actorRole: 'Andrea', periodId: 'one', nowIso: '2026-01-01T11:00:00.000Z' }).ok, true);
+  assert.equal(choreService.undoChore(id, { actorRole: 'Andrea', periodId: 'one', nowIso: '2026-01-01T12:00:00.000Z' }).ok, true);
+  assert.equal(choreService.undoChore(id, { actorRole: 'Andrea', periodId: 'one', nowIso: '2026-01-01T13:00:00.000Z' }).ok, true);
+});
+
+test('each child can undo their own completion of a repeatable chore', () => {
+  const { choreService } = buildService();
+  const id = choreService.addChore('Dæk bord', { actorRole: 'parent', maxPerPeriod: 3 }).state.chores[0].id;
+  assert.equal(choreService.completeChore(id, { actorRole: 'Andrea', periodId: 'one', nowIso: '2026-01-01T10:00:00.000Z' }).ok, true);
+  assert.equal(choreService.completeChore(id, { actorRole: 'Hans Jørgen', periodId: 'one', nowIso: '2026-01-01T11:00:00.000Z' }).ok, true);
+  assert.equal(choreService.undoChore(id, { actorRole: 'Andrea', periodId: 'one', nowIso: '2026-01-01T12:00:00.000Z' }).ok, true);
+  const records = choreService.getState({ activePeriodId: 'one' }).records;
+  assert.ok(records.find(record => record.completedBy === 'Andrea').undoneAt);
+  assert.equal(records.find(record => record.completedBy === 'Hans Jørgen').undoneAt, null);
+});
+
+test('lowering a repeat limit does not prevent undoing earlier completions', () => {
+  const { choreService } = buildService();
+  const id = choreService.addChore('Dæk bord', { actorRole: 'parent', maxPerPeriod: 0 }).state.chores[0].id;
+  assert.equal(choreService.completeChore(id, { actorRole: 'Andrea', periodId: 'one', nowIso: '2026-01-01T10:00:00.000Z' }).ok, true);
+  assert.equal(choreService.completeChore(id, { actorRole: 'Andrea', periodId: 'one', nowIso: '2026-01-01T11:00:00.000Z' }).ok, true);
+  assert.equal(choreService.updateChore(id, { actorRole: 'parent', maxPerPeriod: 1 }).ok, true);
+  assert.equal(choreService.undoChore(id, { actorRole: 'Andrea', periodId: 'one', nowIso: '2026-01-01T12:00:00.000Z' }).ok, true);
+  assert.equal(choreService.undoChore(id, { actorRole: 'Andrea', periodId: 'one', nowIso: '2026-01-01T13:00:00.000Z' }).ok, true);
+  assert.equal(choreService.completeChore(id, { actorRole: 'Andrea', periodId: 'one', nowIso: '2026-01-02T10:00:00.000Z' }).ok, true);
+});
+
 test('addChore trims name and updates state', () => {
   const { choreService } = buildService();
 

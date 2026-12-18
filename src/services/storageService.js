@@ -268,6 +268,10 @@ function isPayload(value) {
   );
 }
 
+export function isStoragePayload(value) {
+  return Boolean(value && typeof value === 'object' && isPayload(value));
+}
+
 function isLegacyPayload(value) {
   return (
     value &&
@@ -379,12 +383,31 @@ function normalizePayload(value) {
   return createEmptyPayload();
 }
 
-export function createStorageService({ storage = globalThis.localStorage, storageKey = STORAGE_KEY } = {}) {
+function canonicalJson(value) {
+  if (Array.isArray(value)) return value.map(canonicalJson);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalJson(value[key])]));
+  }
+  return value;
+}
+
+export function canonicalStringify(value) {
+  return JSON.stringify(canonicalJson(value));
+}
+
+export function isRedesignStoragePayload(value) {
+  return isStoragePayload(value)
+    && canonicalStringify(value) === canonicalStringify(normalizePayload(value));
+}
+
+export function createStorageService({ storage = globalThis.localStorage, storageKey = STORAGE_KEY, cloudSync = true, allowLegacyPayload = true, beforeLocalWrite = () => {} } = {}) {
   let userId = 'anonymous';
-  const syncQueue = createSyncQueue();
+  const syncQueue = cloudSync ? createSyncQueue() : null;
   const journalKey = `${storageKey}${STORAGE_JOURNAL_SUFFIX}`;
   const backupLatestKey = `${storageKey}${STORAGE_BACKUP_LATEST_SUFFIX}`;
   const backupPreviousKey = `${storageKey}${STORAGE_BACKUP_PREVIOUS_SUFFIX}`;
+  const recoveryKey = `${storageKey}__recovered`;
+  const damagedKey = `${storageKey}__damaged`;
 
   function safeGetItem(key) {
     if (!storage) {
@@ -423,16 +446,33 @@ export function createStorageService({ storage = globalThis.localStorage, storag
     }
   }
 
-  syncQueue.registerHandler('chores', data => saveChores(data, userId));
-  syncQueue.registerHandler('records', data => saveRecords(data, userId));
-  syncQueue.registerHandler('ui', data => saveUiState(data, userId));
-  syncQueue.registerHandler('feedback', data => saveFeedback(data, userId));
-  syncQueue.registerHandler('checklists', data => saveChecklists(data, userId));
-  syncQueue.registerHandler('periods', data => savePeriods(data, userId));
-  syncQueue.registerHandler('settings', data => saveSettings(data, userId));
+  function preserveRecoveryEvidence(baseKey, value) {
+    let key = baseKey;
+    let suffix = 0;
+    while (true) {
+      const previous = safeGetItem(key);
+      if (previous === value) return;
+      if (previous === null) {
+        if (!safeSetItem(key, value)) throw new Error('Failed to preserve recovery evidence.');
+        return;
+      }
+      suffix += 1;
+      key = `${baseKey}_${suffix}`;
+    }
+  }
+
+  if (syncQueue) {
+    syncQueue.registerHandler('chores', data => saveChores(data, userId));
+    syncQueue.registerHandler('records', data => saveRecords(data, userId));
+    syncQueue.registerHandler('ui', data => saveUiState(data, userId));
+    syncQueue.registerHandler('feedback', data => saveFeedback(data, userId));
+    syncQueue.registerHandler('checklists', data => saveChecklists(data, userId));
+    syncQueue.registerHandler('periods', data => savePeriods(data, userId));
+    syncQueue.registerHandler('settings', data => saveSettings(data, userId));
+  }
 
   const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
-  if (isSupabaseConfigured() && isOnline) {
+  if (syncQueue && isSupabaseConfigured() && isOnline) {
     syncQueue.syncNow().catch(error => {
       console.warn('Initial queued sync failed:', error);
     });
@@ -443,37 +483,71 @@ export function createStorageService({ storage = globalThis.localStorage, storag
       return createEmptyPayload();
     }
 
+    const mainCandidate = { key: storageKey, source: 'main' };
+    const journalCandidate = { key: journalKey, source: 'journal' };
     const candidates = [
-      { key: storageKey, source: 'main' },
-      { key: journalKey, source: 'journal' },
+      ...(allowLegacyPayload ? [mainCandidate, journalCandidate] : [journalCandidate, mainCandidate]),
       { key: backupLatestKey, source: 'backup-latest' },
       { key: backupPreviousKey, source: 'backup-previous' }
     ];
 
+    let foundData = false;
+    let damagedMain = null;
+    let damagedJournal = null;
     for (const candidate of candidates) {
       const raw = safeGetItem(candidate.key);
       if (!raw) {
         continue;
       }
-
+      foundData = true;
+      let parsed;
       try {
-        const parsed = JSON.parse(raw);
-        const normalized = normalizePayload(parsed);
-        if (!isPayload(normalized)) {
-          continue;
-        }
-
-        if (candidate.source !== 'main') {
-          safeSetItem(storageKey, JSON.stringify(normalized));
-          safeRemoveItem(journalKey);
-        }
-
-        return normalized;
+        parsed = JSON.parse(raw);
       } catch {
-        // Try next candidate
+        if (candidate.source === 'main') damagedMain = raw;
+        if (candidate.source === 'journal') damagedJournal = raw;
+        continue;
       }
+      const valid = allowLegacyPayload
+        ? isStoragePayload(parsed) || isLegacyPayload(parsed)
+        : isRedesignStoragePayload(parsed);
+      if (!valid) {
+        if (candidate.source === 'main') damagedMain = raw;
+        if (candidate.source === 'journal') damagedJournal = raw;
+        continue;
+      }
+      const normalized = normalizePayload(parsed);
+      if (!isPayload(normalized)) continue;
+      if (!allowLegacyPayload && damagedJournal) {
+        const damagedJournalKey = `${damagedKey}_journal`;
+        preserveRecoveryEvidence(damagedJournalKey, damagedJournal);
+        if (!safeSetItem(recoveryKey, 'damaged-journal')) {
+          throw new Error('Failed to preserve damaged storage journal.');
+        }
+        safeRemoveItem(journalKey);
+      }
+      if (candidate.source !== 'main') {
+        if (!allowLegacyPayload && candidate.source === 'journal') {
+          const previousMain = safeGetItem(storageKey);
+          if (previousMain && previousMain !== raw) {
+            const previousKey = `${storageKey}__before_journal_recovery`;
+            preserveRecoveryEvidence(previousKey, previousMain);
+          }
+        }
+        if (!allowLegacyPayload && damagedMain) {
+          preserveRecoveryEvidence(damagedKey, damagedMain);
+        }
+        const recoveryStatus = damagedJournal || safeGetItem(recoveryKey) === 'damaged-journal'
+          ? 'damaged-journal' : candidate.source;
+        if (!safeSetItem(recoveryKey, recoveryStatus) || !safeSetItem(storageKey, JSON.stringify(normalized))) {
+          throw new Error('Failed to preserve recovered storage payload.');
+        }
+        safeRemoveItem(journalKey);
+      }
+      return normalized;
     }
 
+    if (foundData) throw new Error('Unable to recover the stored data.');
     return createEmptyPayload();
   }
 
@@ -486,6 +560,9 @@ export function createStorageService({ storage = globalThis.localStorage, storag
     source = 'local',
     skipCloudSync = false
   } = {}) {
+    if (!allowLegacyPayload && !isRedesignStoragePayload(nextData)) {
+      throw new Error('Storage payload shape is invalid.');
+    }
     const normalizedCandidate = normalizePayload(nextData);
     if (!isPayload(normalizedCandidate)) {
       throw new Error('Storage payload shape is invalid.');
@@ -518,6 +595,7 @@ export function createStorageService({ storage = globalThis.localStorage, storag
     const serializedNextData = JSON.stringify(normalizedNextData);
     const existingRaw = safeGetItem(storageKey);
 
+    if (source !== 'remote') beforeLocalWrite();
     if (existingRaw && existingRaw !== serializedNextData) {
       const previousLatest = safeGetItem(backupLatestKey);
       if (previousLatest) {
@@ -534,7 +612,7 @@ export function createStorageService({ storage = globalThis.localStorage, storag
     }
     safeRemoveItem(journalKey);
 
-    if (!skipCloudSync && isSupabaseConfigured()) {
+    if (syncQueue && !skipCloudSync && isSupabaseConfigured()) {
       syncQueue.enqueue('chores', normalizedNextData.chores);
       syncQueue.enqueue('records', normalizedNextData.records);
       syncQueue.enqueue('ui', normalizedNextData.ui.activeRole);
@@ -558,15 +636,15 @@ export function createStorageService({ storage = globalThis.localStorage, storag
   }
 
   function getSyncState() {
-    return syncQueue.getSyncState();
+    return syncQueue?.getSyncState() ?? null;
   }
 
   async function syncNow() {
-    return syncQueue.syncNow();
+    return syncQueue?.syncNow();
   }
 
   async function retryFailedSync() {
-    return syncQueue.retryFailed();
+    return syncQueue?.retryFailed();
   }
 
   return {
@@ -578,6 +656,8 @@ export function createStorageService({ storage = globalThis.localStorage, storag
     getSyncState,
     syncNow,
     retryFailedSync,
+    getRecoveryStatus: () => safeGetItem(recoveryKey),
+    clearRecoveryStatus: () => safeRemoveItem(recoveryKey),
     getPersistenceKeys: () => ({ journalKey, backupLatestKey, backupPreviousKey }),
     getRecoverySnapshot: () => ({
       main: safeGetItem(storageKey),

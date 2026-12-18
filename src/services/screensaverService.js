@@ -2,7 +2,12 @@ import { SCREENSAVER_SCENES } from '../shared/screensaverScenes.js';
 
 export const SCREENSAVER_TIMEOUT_MS = 60_000;
 export const SCREENSAVER_ROTATION_MS = 90_000;
+export const TOY_DAY_SCENE = 'store-legetoejsdag';
 export { SCREENSAVER_SCENES };
+
+export function isFirstMonday(date = new Date()) {
+  return date.getDay() === 1 && date.getDate() <= 7;
+}
 
 export function createScreensaverService({
   timeoutMs = SCREENSAVER_TIMEOUT_MS,
@@ -12,7 +17,8 @@ export function createScreensaverService({
   onDismiss = () => {},
   setTimeoutFn = globalThis.setTimeout,
   clearTimeoutFn = globalThis.clearTimeout,
-  pickScene = null
+  pickScene = null,
+  nowProvider = () => new Date()
 } = {}) {
   if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
     throw new Error('Screensaver timeout must be a non-negative number.');
@@ -30,6 +36,7 @@ export function createScreensaverService({
   let nextSceneIndex = 0;
 
   function chooseScene() {
+    if (isFirstMonday(nowProvider())) return TOY_DAY_SCENE;
     if (typeof pickScene === 'function') return pickScene(availableScenes);
     const scene = availableScenes[nextSceneIndex] ?? availableScenes[0];
     nextSceneIndex = (nextSceneIndex + 1) % availableScenes.length;

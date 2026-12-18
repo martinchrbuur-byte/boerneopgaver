@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createScreensaverService,
+  isFirstMonday,
+  TOY_DAY_SCENE,
   SCREENSAVER_SCENES,
   SCREENSAVER_ROTATION_MS,
   SCREENSAVER_TIMEOUT_MS
@@ -55,6 +57,7 @@ test('screensaver waits exactly one minute before activating', () => {
   const activations = [];
   const service = createScreensaverService({
     onActivate: scene => activations.push(scene),
+    nowProvider: () => new Date(2026, 11, 18),
     setTimeoutFn: scheduler.setTimeout,
     clearTimeoutFn: scheduler.clearTimeout
   });
@@ -76,6 +79,7 @@ test('active screensaver rotates scenes in registry order every 90 seconds', () 
   const scenes = ['hero-patrol', 'treasure-hunt'];
   const service = createScreensaverService({
     scenes,
+    nowProvider: () => new Date(2026, 11, 18),
     onActivate: scene => activations.push(scene),
     setTimeoutFn: scheduler.setTimeout,
     clearTimeoutFn: scheduler.clearTimeout
@@ -100,6 +104,7 @@ test('activity resets the timer and dismisses an active screensaver', () => {
   const service = createScreensaverService({
     onActivate: scene => events.push(`activate:${scene}`),
     onDismiss: () => events.push('dismiss'),
+    nowProvider: () => new Date(2026, 11, 18),
     pickScene: () => 'hero-patrol',
     setTimeoutFn: scheduler.setTimeout,
     clearTimeoutFn: scheduler.clearTimeout
@@ -108,13 +113,39 @@ test('activity resets the timer and dismisses an active screensaver', () => {
   service.setEnabled(true);
   scheduler.fireNext();
   service.reset();
-
   assert.deepEqual(events, ['activate:hero-patrol', 'dismiss']);
   assert.equal(service.isActive(), false);
   assert.equal(scheduler.pendingCount(), 1);
-
   service.reset();
   assert.equal(scheduler.pendingCount(), 1);
+});
+
+test('first Monday uses the local calendar and only replaces an idle rotation', () => {
+    assert.equal(isFirstMonday(new Date(2026, 5, 1, 23, 59)), true);
+    assert.equal(isFirstMonday(new Date(2026, 5, 8)), false);
+    assert.equal(isFirstMonday(new Date(2026, 6, 6)), true);
+    assert.equal(isFirstMonday(new Date(2026, 6, 7)), false);
+    const scheduler = createFakeScheduler();
+    const scenes = [];
+    let date = new Date(2026, 5, 1);
+    const service = createScreensaverService({
+      nowProvider: () => date,
+      onActivate: scene => scenes.push(scene),
+      setTimeoutFn: scheduler.setTimeout,
+      clearTimeoutFn: scheduler.clearTimeout
+    });
+    service.setEnabled(true);
+    service.reset();
+    assert.deepEqual(scenes, []);
+    scheduler.fireNext();
+    scheduler.fireNext();
+    assert.deepEqual(scenes, [TOY_DAY_SCENE, TOY_DAY_SCENE]);
+    date = new Date(2026, 5, 2);
+    scheduler.fireNext();
+    assert.equal(scenes.at(-1), SCREENSAVER_SCENES[0]);
+    service.reset();
+    assert.equal(service.isActive(), false);
+    service.dispose();
 });
 
 test('disabling or disposing clears timers and hides the screensaver', () => {

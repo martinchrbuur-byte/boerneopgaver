@@ -107,7 +107,8 @@ test('main view renders the illustrated screensaver scenes and pixel canvases', 
       'scene-space-rescue'
     ];
 
-    assert.equal(refs.screensaverOverlay.querySelectorAll('.scene-art').length, 9);
+    assert.equal(refs.screensaverOverlay.querySelectorAll('.scene-art').length, 10);
+    assert.match(refs.screensaverOverlay.querySelector('.scene-store-legetoejsdag').textContent, /Store Legetøjsdag!!!/);
     sceneNames.forEach(sceneName => {
       assert.ok(refs.screensaverOverlay.querySelector(`.${sceneName}`));
     });

@@ -1,6 +1,12 @@
 import { isValidIsoTimestamp, nowIsoTimestamp } from './dateTime.js';
 
 export const CHECKLIST_ASSIGNEES = Object.freeze(['Hans Jørgen', 'Andrea']);
+export const REDESIGN_CHECKLIST_HISTORY_LIMIT = 14;
+
+export function carryForwardItemId(dateIso, itemId) {
+  const rootId = itemId.replace(/^(?:checklist-item-\d{4}-\d{2}-\d{2}-)+/, '');
+  return `checklist-item-${dateIso}-${rootId}`;
+}
 
 function cleanString(value) {
   return typeof value === 'string' ? value.trim() : '';

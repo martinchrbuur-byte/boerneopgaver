@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createChecklistService } from '../../src/services/checklistService.js';
 import { canKidToggleItem, mergeChecklists, reorderChecklistItems } from '../../src/shared/checklistModel.js';
 import { createStorageService } from '../../src/services/storageService.js';
+import { REDESIGN_CHECKLIST_HISTORY_LIMIT } from '../../src/shared/checklistModel.js';
 
 function memoryStorage() {
   const values = new Map();
@@ -59,6 +60,20 @@ test('checklist rollover uses stable item IDs across devices', () => {
 
   assert.equal(firstCarry.state.checklist.items[0].id, secondCarry.state.checklist.items[0].id);
   assert.equal(merged.items.length, 1);
+});
+
+test('redesign rollover keeps identifiers and stored history bounded over many days', () => {
+  const storageService = createStorageService({ storage: memoryStorage(), cloudSync: false });
+  const service = createChecklistService({ storageService, historyLimit: REDESIGN_CHECKLIST_HISTORY_LIMIT });
+  service.createChecklist(date, [{ id: 'shared-item', title: 'Feed cat' }], {}, { actorRole: 'parent' });
+  for (let day = 1; day <= 200; day += 1) {
+    const next = new Date(Date.UTC(2026, 0, 1 + day)).toISOString().slice(0, 10);
+    assert.equal(service.carryForwardChecklist(next, { actorRole: 'parent' }).ok, true);
+  }
+  const stored = storageService.loadData().checklists;
+  assert.equal(stored.length, REDESIGN_CHECKLIST_HISTORY_LIMIT);
+  assert.ok(stored.every(item => item.items[0].id.length < 60));
+  assert.ok(JSON.stringify(stored).length < 20_000);
 });
 
 test('kid toggles assigned item and undo is offline-persisted', () => {

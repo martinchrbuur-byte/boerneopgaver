@@ -1,10 +1,12 @@
-const CACHE_NAME = 'opgavehelte-app-shell-v9';
+const CACHE_NAME = 'opgavehelte-app-shell-v12';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './favicon.svg',
   './src/styles.css',
+  './src/redesign.css',
+  './src/redesign.js',
   './src/app.js',
   './src/vendor/supabase-js.js',
   './src/config/appConfig.js',
@@ -13,6 +15,10 @@ const APP_SHELL = [
   './src/pwa/installPrompt.js',
   './src/pwa/registerServiceWorker.js',
   './src/services/choreService.js',
+  './src/services/checklistService.js',
+  './src/services/redesignSyncService.js',
+  './src/services/singleWriterService.js',
+  './src/services/parentAccessService.js',
   './src/services/corruptionRecoveryService.js',
   './src/services/feedbackService.js',
   './src/services/orphanedRecordService.js',
@@ -38,6 +44,8 @@ const APP_SHELL = [
   './src/shared/sceneTimeline.js',
   './src/shared/sectionDiff.js',
   './src/shared/screensaverScenes.js',
+  './src/shared/pixelSprites.js',
+  './src/shared/tinyHeroesAdventure.js',
   './src/shared/soundManager.js',
   './src/ui/choreView.js',
   './src/ui/checklistView.js',

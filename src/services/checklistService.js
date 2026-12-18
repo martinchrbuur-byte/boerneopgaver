@@ -2,6 +2,7 @@ import { nowIsoTimestamp, toDateTimeLabel } from '../shared/dateTime.js';
 import { createEntityId } from '../shared/id.js';
 import {
   canKidToggleItem,
+  carryForwardItemId,
   isKidRole,
   isRoleAllowed,
   isValidChecklistDate,
@@ -28,7 +29,7 @@ export const CHECKLIST_MESSAGES = Object.freeze({
 
 function asResult(ok, message, state) { return { ok, message, state }; }
 
-export function createChecklistService({ storageService, nowProvider = nowIsoTimestamp, telemetry = () => {} } = {}) {
+export function createChecklistService({ storageService, nowProvider = nowIsoTimestamp, telemetry = () => {}, historyLimit = null } = {}) {
   if (!storageService) throw new Error('createChecklistService requires storageService.');
 
   function state(dateIso = null) {
@@ -42,7 +43,12 @@ export function createChecklistService({ storageService, nowProvider = nowIsoTim
   }
 
   function saveChecklists(checklists, action, dateIso, extra = {}) {
-    storageService.updateData(data => ({ ...data, checklists: normalizeChecklists(checklists) }));
+    let normalized = normalizeChecklists(checklists);
+    if (Number.isInteger(historyLimit) && historyLimit > 0) {
+      normalized = normalized.sort((a, b) => b.dateIso.localeCompare(a.dateIso)).slice(0, historyLimit)
+        .sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+    }
+    storageService.updateData(data => ({ ...data, checklists: normalized }));
     telemetry({ action, dateIso, ...extra });
   }
 
@@ -80,7 +86,7 @@ export function createChecklistService({ storageService, nowProvider = nowIsoTim
     if (!previous) return asResult(false, '', state(dateIso));
     const items = previous.items.map(item => ({
       ...item,
-      id: `checklist-item-${dateIso}-${item.id}`,
+      id: carryForwardItemId(dateIso, item.id),
       completedAt: null,
       completedBy: null
     }));

@@ -1,4 +1,4 @@
-import { isOnOrAfter, isSameLocalDay, nowIsoTimestamp } from '../shared/dateTime.js';
+import { isOnOrAfter, isSameLocalDay, isValidIsoTimestamp, nowIsoTimestamp } from '../shared/dateTime.js';
 import { createEntityId } from '../shared/id.js';
 
 export const CHORE_MESSAGES = Object.freeze({
@@ -50,23 +50,6 @@ function sanitizeAssignedTo(assignedTo, fallbackAssignedTo = DEFAULT_ASSIGNEES) 
 
 function sortByCompletedAtDescending(records) {
   return [...records].sort((left, right) => right.completedAt.localeCompare(left.completedAt));
-}
-
-function hasOverlap(records, { treatActiveAsInfinite = true } = {}) {
-  const sorted = [...records].sort((left, right) => left.completedAt.localeCompare(right.completedAt));
-  for (let index = 0; index < sorted.length - 1; index += 1) {
-    const current = sorted[index];
-    const next = sorted[index + 1];
-    if (!treatActiveAsInfinite && current.undoneAt === null) {
-      continue;
-    }
-    const currentEnd = current.undoneAt ?? '9999-12-31T23:59:59.999Z';
-    if (isOnOrAfter(currentEnd, next.completedAt)) {
-      return true;
-    }
-  }
-
-  return false;
 }
 
 function buildViewState(data, { activePeriodId = null } = {}) {
@@ -321,10 +304,9 @@ export function createChoreService({ storageService, nowProvider = nowIsoTimesta
       earnedValue: chore.value ?? 0
     };
 
-    const withNewRecord = [...records, nextRecord];
-
-    const treatActiveAsInfinite = maxPerPeriod <= 1;
-    if (hasOverlap(withNewRecord, { treatActiveAsInfinite })) {
+    if (!isValidIsoTimestamp(nowIso) || (maxPerPeriod === 1 && records
+      .filter(record => !activePeriodId || record.periodId === activePeriodId)
+      .some(record => record.undoneAt === null || isOnOrAfter(record.undoneAt, nowIso)))) {
       return asResult(false, CHORE_MESSAGES.invalidTimestamp, buildViewState(data, { activePeriodId }));
     }
 
@@ -348,7 +330,8 @@ export function createChoreService({ storageService, nowProvider = nowIsoTimesta
       return asResult(false, CHORE_MESSAGES.missingChore, buildViewState(data));
     }
 
-    const activeRecords = data.records.filter((r) => r.choreId === choreId && r.undoneAt === null);
+    const activeRecords = data.records.filter((r) => r.choreId === choreId && r.undoneAt === null &&
+      (!activePeriodId || r.periodId === activePeriodId) && (!r.completedBy || r.completedBy === actorRole));
     const activeRecord = sortByCompletedAtDescending(activeRecords)[0] ?? null;
 
     if (!activeRecord) {
@@ -365,12 +348,6 @@ export function createChoreService({ storageService, nowProvider = nowIsoTimesta
       }
       return { ...record, undoneAt: nowIso };
     });
-
-    const maxPerPeriod = chore.maxPerPeriod ?? 1;
-    const treatActiveAsInfinite = maxPerPeriod <= 1;
-    if (hasOverlap(getChoreRecords({ ...data, records: nextRecords }, choreId), { treatActiveAsInfinite })) {
-      return asResult(false, CHORE_MESSAGES.invalidTimestamp, buildViewState(data));
-    }
 
     storageService.saveData({ ...data, records: nextRecords });
 
